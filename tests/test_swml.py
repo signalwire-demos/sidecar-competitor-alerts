@@ -115,3 +115,41 @@ def test_non_transcription_events_are_ignored(service):
 def test_empty_event_body_is_survivable(service):
     service.on_sidecar_event(None, None)
     service.on_sidecar_event(None, {})
+
+
+# ── the host app ─────────────────────────────────────────────────────
+
+def test_health_route_exists():
+    """Dokku's CHECKS file asks for /health.
+
+    SWMLService registers no health route of its own, so without the host app
+    below the container starts happily and the deploy still fails on a 404.
+    """
+    from fastapi.testclient import TestClient
+
+    from app import app
+
+    response = TestClient(app).get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_sidecar_routes_are_mounted_where_the_verb_points():
+    """The verb advertises absolute URLs. The routes have to be there.
+
+    An included router does not expose flat paths, so this asks the app
+    instead of reading its route table.
+    """
+    from fastapi.testclient import TestClient
+
+    from app import app, service
+
+    client = TestClient(app)
+    config = service.sidecar_config()
+
+    assert config["url"].endswith("/sidecar/events")
+    assert config["SWAIG"]["defaults"]["web_hook_url"].endswith("/sidecar/swaig")
+
+    # Rejection is fine, absence is not.
+    assert client.get("/sidecar/").status_code != 404
+    assert client.post("/sidecar/events", json={"type": "call_started"}).status_code != 404

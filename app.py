@@ -19,6 +19,7 @@ import logging
 import os
 
 from dotenv import load_dotenv
+from fastapi import FastAPI
 from signalwire.core.swml_service import SWMLService
 
 import config
@@ -161,7 +162,24 @@ class CompetitorSidecar(SWMLService):
 
 
 service = CompetitorSidecar()
-app = service.as_router()
+
+# SWMLService hands back an APIRouter, so it needs a host app. That host is
+# also where /health lives: SWMLService, unlike AgentBase, registers no health
+# route of its own, and a platform health check against a missing route fails
+# the deploy while the process itself is perfectly happy.
+app = FastAPI(title="competitor-alerts")
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "competitors": len(service.competitors)}
+
+
+# Mounted at /sidecar so the paths match the URLs advertised in the verb:
+# {PUBLIC_URL}/sidecar/events and {PUBLIC_URL}/sidecar/swaig.
+app.include_router(service.as_router(), prefix="/sidecar")
 
 if __name__ == "__main__":
-    service.serve()
+    import uvicorn
+
+    uvicorn.run(app, host=config.HOST, port=config.PORT)
