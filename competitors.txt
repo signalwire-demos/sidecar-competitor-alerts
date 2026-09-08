@@ -1,0 +1,7 @@
+# One competitor per line. Case does not matter. Blank lines and # comments ignored.
+# Multi-word names are matched as a phrase.
+Acme Cloud
+Acme
+Northwind
+Contoso Voice
+Globex

@@ -1,0 +1,11 @@
+{"leg":"local-caller","text":"Thanks for taking the time today.","ts":0.0,"utterance_id":"u1","final":true}
+{"leg":"remote-caller","text":"No problem. We are already","ts":2.4,"utterance_id":"u2"}
+{"leg":"remote-caller","text":"running Acme","ts":3.1,"utterance_id":"u2"}
+{"leg":"remote-caller","text":"Cloud for most of the","ts":3.6,"utterance_id":"u2"}
+{"leg":"remote-caller","text":"support desk, so I want to","ts":4.2,"utterance_id":"u2"}
+{"leg":"remote-caller","text":"understand the difference.","ts":4.9,"utterance_id":"u2","final":true}
+{"leg":"local-caller","text":"Happy to walk through that.","ts":6.0,"utterance_id":"u3","final":true}
+{"leg":"remote-caller","text":"We also looked at Northwind","ts":8.1,"utterance_id":"u4"}
+{"leg":"remote-caller","text":"last quarter but the pricing","ts":8.8,"utterance_id":"u4"}
+{"leg":"remote-caller","text":"did not work for us.","ts":9.5,"utterance_id":"u4","final":true}
+{"leg":"remote-caller","text":"Acme was fine though.","ts":12.0,"utterance_id":"u5","final":true}

@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Competitor alerts from a live call, using the ai_sidecar SWML verb.
+
+ai_sidecar attaches an AI listener to a call that is already in progress. It
+does not own the call and it never speaks into it: everything it notices leaves
+over HTTP, to the routes below. That is the whole shape of the feature, and it
+is why the host here is SWMLService rather than AgentBase.
+
+Two routes:
+
+    POST /sidecar/swaig    the sidecar's LLM calls flag_competitor
+    POST /sidecar/events   lifecycle and transcription events
+
+Run:
+    python app.py
+"""
+
+import logging
+import os
+
+from dotenv import load_dotenv
+from signalwire.core.swml_service import SWMLService
+
+import config
+from sidecar_alerts import AlertSink, CompetitorDetector, Timeline
+
+load_dotenv()
+logging.basicConfig(level=logging.INFO, force=True)
+logger = logging.getLogger(__name__)
+
+
+class CompetitorSidecar(SWMLService):
+    """Listens to a live call and reports competitor mentions out of band."""
+
+    def __init__(self, public_url=None, host=None, port=None):
+        super().__init__(
+            name="competitor-alerts",
+            route="/sidecar",
+            host=host or config.HOST,
+            port=port or config.PORT,
+        )
+        self.public_url = (public_url or os.environ.get("PUBLIC_URL", "")).rstrip("/")
+        self.competitors = config.load_competitors()
+
+        self.detector = CompetitorDetector(self.competitors)
+        self.sink = AlertSink(webhook_url=config.ALERT_WEBHOOK_URL)
+        self.timeline = Timeline()
+
+        self._build_document()
+        self._register_tools()
+        self.register_routing_callback(self.on_sidecar_event, path="/events")
+
+    # ── SWML ─────────────────────────────────────────────────────────
+
+    def _build_document(self):
+        self.add_verb("answer", {})
+        self.add_verb_to_section("main", "ai_sidecar", self.sidecar_config())
+        self.add_verb("hangup", {})
+
+    def sidecar_config(self) -> dict:
+        """The ai_sidecar verb. Kept separate so tests can assert on it."""
+        names = ", ".join(self.competitors)
+        return {
+            "prompt": (
+                "You are listening to a live sales call. You never speak. "
+                "Whenever the customer names one of these competitors, call "
+                f"flag_competitor once with the name: {names}. "
+                "Do not call it for any other company."
+            ),
+            "lang": "en-US",
+            # Hear both sides, but treat the remote party as the customer.
+            # Listening to only one leg is the fastest way to get half a
+            # conversation and wonder why nothing fires.
+            "direction": ["remote-caller", "local-caller"],
+            "customer_role": "remote-caller",
+            # Recognition hints. Competitor names are exactly the words a
+            # general model is most likely to mangle.
+            "hints": list(self.competitors),
+            "url": f"{self.public_url}/sidecar/events",
+            "SWAIG": {
+                "defaults": {"web_hook_url": f"{self.public_url}/sidecar/swaig"}
+            },
+        }
+
+    # ── The LLM's path in ────────────────────────────────────────────
+
+    def _register_tools(self):
+        self.define_tool(
+            name="flag_competitor",
+            description=(
+                "Report that the customer named a competitor. Call this as soon "
+                "as you hear the name, without waiting for the sentence to end."
+            ),
+            parameters={
+                "competitor": {
+                    "type": "string",
+                    "description": "The competitor name exactly as heard.",
+                }
+            },
+            handler=self._on_flag,
+            secure=False,
+        )
+
+    def _on_flag(self, args, raw):
+        name = (args or {}).get("competitor", "")
+        at = float((raw or {}).get("ts") or 0.0)
+        canonical = self._canonical(name)
+        if canonical is None:
+            # The model named something not on the list. Do not invent an alert.
+            return {"response": f"{name} is not on the competitor list. Ignored."}
+
+        self.sink.record(
+            name=canonical, matched=name, leg="remote-caller", at=at, source="swaig"
+        )
+        return {"response": f"Logged {canonical}."}
+
+    def _canonical(self, spoken: str) -> str | None:
+        spoken = (spoken or "").strip().lower()
+        for name in self.competitors:
+            if name.lower() == spoken:
+                return name
+        return None
+
+    # ── The transcription path in ────────────────────────────────────
+
+    def on_sidecar_event(self, request, body):
+        """Sidecar lifecycle and transcription events arrive here as JSON."""
+        body = body or {}
+        if body.get("type") != "transcription":
+            logger.info("sidecar event: %s", body.get("type", "<unknown>"))
+            return
+
+        text = body.get("text", "")
+        if not text:
+            return
+
+        leg = body.get("direction") or body.get("role") or "remote-caller"
+        ts = float(body.get("ts") or 0.0)
+        utterance_id = str(body.get("utterance_id") or body.get("id") or "u")
+        is_final = bool(body.get("final", body.get("is_final", False)))
+
+        self.timeline.add_fragment(leg=leg, text=text, ts=ts, utterance_id=utterance_id)
+
+        for mention in self.detector.feed(
+            leg=leg, text=text, ts=ts, utterance_id=utterance_id, is_final=is_final
+        ):
+            self.sink.record(
+                name=mention.name,
+                matched=mention.matched,
+                leg=mention.leg,
+                at=mention.at,
+                source="local",
+            )
+            self.timeline.add_alert(
+                leg=mention.leg,
+                name=mention.name,
+                ts=mention.at,
+                utterance_id=mention.utterance_id,
+            )
+        return
+
+
+service = CompetitorSidecar()
+app = service.as_router()
+
+if __name__ == "__main__":
+    service.serve()

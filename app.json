@@ -1,0 +1,11 @@
+{
+  "name": "sidecar-competitor-alerts",
+  "description": "Competitor mentions from a live call via the ai_sidecar SWML verb",
+  "env": {
+    "PUBLIC_URL": { "description": "Public base URL of this service" },
+    "SIGNALWIRE_PROJECT_ID": { "description": "SignalWire project id" },
+    "SIGNALWIRE_API_TOKEN": { "description": "SignalWire API token" },
+    "SIGNALWIRE_SPACE": { "description": "your-space.signalwire.com" },
+    "ALERT_WEBHOOK_URL": { "description": "Optional endpoint to forward alerts to", "required": false }
+  }
+}

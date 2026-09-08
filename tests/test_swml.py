@@ -1,0 +1,117 @@
+"""The SWML document, checked against the real SDK.
+
+These assert the shape of the ai_sidecar verb we emit. If the platform changes
+the verb, this is where it should fail first, loudly, rather than at 3am on a
+call.
+"""
+
+import os
+
+import pytest
+
+os.environ.setdefault("PUBLIC_URL", "https://demo.example.com")
+
+from app import CompetitorSidecar  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def service():
+    return CompetitorSidecar(public_url="https://demo.example.com")
+
+
+@pytest.fixture(scope="module")
+def sidecar(service):
+    return service.sidecar_config()
+
+
+def test_document_contains_the_sidecar_verb(service):
+    doc = service.get_document()
+    verbs = doc["sections"]["main"]
+    assert any("ai_sidecar" in v for v in verbs)
+
+
+def test_call_is_answered_before_the_sidecar_attaches(service):
+    names = [next(iter(v)) for v in service.get_document()["sections"]["main"]]
+    assert names.index("answer") < names.index("ai_sidecar")
+
+
+def test_listens_to_both_legs(sidecar):
+    # One leg is half a conversation, and the documented way to get confused.
+    assert sorted(sidecar["direction"]) == ["local-caller", "remote-caller"]
+
+
+def test_customer_side_is_named(sidecar):
+    assert sidecar["customer_role"] == "remote-caller"
+
+
+def test_competitor_names_are_passed_as_hints(sidecar):
+    assert "Acme Cloud" in sidecar["hints"]
+    assert "Northwind" in sidecar["hints"]
+
+
+def test_event_sink_and_swaig_urls_are_absolute(sidecar):
+    assert sidecar["url"].startswith("https://demo.example.com")
+    assert sidecar["SWAIG"]["defaults"]["web_hook_url"].startswith("https://")
+
+
+def test_prompt_names_every_competitor(sidecar, service):
+    for name in service.competitors:
+        assert name in sidecar["prompt"]
+
+
+def test_prompt_says_it_never_speaks(sidecar):
+    assert "never speak" in sidecar["prompt"].lower()
+
+
+def test_document_renders_as_json(service):
+    import json
+
+    assert json.loads(service.render_document())
+
+
+# ── the tool the sidecar's LLM calls ─────────────────────────────────
+
+def test_flag_competitor_records_a_known_name(service):
+    service.sink.alerts.clear()
+    service._on_flag({"competitor": "Northwind"}, {"ts": 4.0})
+    assert [a.name for a in service.sink.alerts] == ["Northwind"]
+    assert service.sink.alerts[0].sources == ["swaig"]
+
+
+def test_flag_competitor_is_case_insensitive(service):
+    service.sink.alerts.clear()
+    service._on_flag({"competitor": "northwind"}, {"ts": 4.0})
+    assert [a.name for a in service.sink.alerts] == ["Northwind"]
+
+
+def test_flag_competitor_ignores_a_company_not_on_the_list(service):
+    service.sink.alerts.clear()
+    reply = service._on_flag({"competitor": "Initech"}, {"ts": 4.0})
+    assert service.sink.alerts == []
+    assert "not on the competitor list" in reply["response"]
+
+
+# ── the transcription events ─────────────────────────────────────────
+
+def test_transcription_event_drives_the_detector(service):
+    service.sink.alerts.clear()
+    service.on_sidecar_event(None, {
+        "type": "transcription",
+        "text": "we evaluated Northwind",
+        "ts": 7.0,
+        "utterance_id": "t1",
+        "final": True,
+    })
+    assert [a.name for a in service.sink.alerts] == ["Northwind"]
+    assert service.sink.alerts[0].sources == ["local"]
+
+
+def test_non_transcription_events_are_ignored(service):
+    service.sink.alerts.clear()
+    service.on_sidecar_event(None, {"type": "call_started"})
+    assert service.sink.alerts == []
+
+
+def test_empty_event_body_is_survivable(service):
+    service.on_sidecar_event(None, None)
+    service.on_sidecar_event(None, {})
