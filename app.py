@@ -20,10 +20,11 @@ import os
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from signalwire.core.swml_service import SWMLService
 
 import config
-from sidecar_alerts import AlertSink, CompetitorDetector, Timeline
+from sidecar_alerts import AlertSink, CompetitorDetector, Timeline, landing
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO, force=True)
@@ -170,9 +171,66 @@ service = CompetitorSidecar()
 app = FastAPI(title="competitor-alerts")
 
 
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def index():
+    return landing.render(service=service, base_url=service.public_url)
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok", "competitors": len(service.competitors)}
+
+
+@app.get("/config")
+async def config_verb():
+    """The ai_sidecar verb this service emits."""
+    return service.sidecar_config()
+
+
+@app.get("/alerts")
+async def alerts():
+    return {"count": len(service.sink.alerts), "alerts": [a.as_dict() for a in service.sink.alerts]}
+
+
+@app.get("/timeline", response_class=PlainTextResponse)
+async def timeline():
+    rendered = service.timeline.render()
+    return rendered if service.timeline.fragments else rendered + "\n\n(nothing yet: POST /simulate)"
+
+
+@app.post("/simulate")
+async def simulate(body: dict):
+    """Feed a line of speech in, as though the sidecar had heard it.
+
+    The same path a real transcription event takes, so this exercises the
+    detector, the sink and the timeline rather than a copy of them.
+    """
+    text = (body or {}).get("text", "")
+    if not text:
+        return {"error": "give me some text", "example": {"text": "we run Acme Cloud", "final": True}}
+
+    before = len(service.sink.alerts)
+    service.on_sidecar_event(None, {
+        "type": "transcription",
+        "text": text,
+        "ts": float((body or {}).get("ts") or _next_ts()),
+        "utterance_id": str((body or {}).get("utterance_id") or "sim"),
+        "final": bool((body or {}).get("final", False)),
+    })
+    new = service.sink.alerts[before:]
+    return {
+        "heard": text,
+        "new_alerts": [a.as_dict() for a in new],
+        "total_alerts": len(service.sink.alerts),
+    }
+
+
+_sim_clock = [0.0]
+
+
+def _next_ts() -> float:
+    _sim_clock[0] += 1.0
+    return _sim_clock[0]
 
 
 # Mounted at /sidecar so the paths match the URLs advertised in the verb:

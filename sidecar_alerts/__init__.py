@@ -3,6 +3,7 @@
 from .detector import CompetitorDetector, Mention, tokenize
 from .timeline import Timeline, Row
 from .alerts import Alert, AlertSink
+from . import landing
 
 __all__ = [
     "CompetitorDetector",
@@ -12,4 +13,5 @@ __all__ = [
     "Row",
     "Alert",
     "AlertSink",
+    "landing",
 ]

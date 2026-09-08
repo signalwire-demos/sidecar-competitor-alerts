@@ -153,3 +153,77 @@ def test_sidecar_routes_are_mounted_where_the_verb_points():
     # Rejection is fine, absence is not.
     assert client.get("/sidecar/").status_code != 404
     assert client.post("/sidecar/events", json={"type": "call_started"}).status_code != 404
+
+
+# ── the landing page and its testing routes ──────────────────────────
+
+@pytest.fixture(scope="module")
+def client():
+    from fastapi.testclient import TestClient
+
+    from app import app
+
+    return TestClient(app)
+
+
+def test_root_is_not_a_404(client):
+    """An app whose / returns 404 tells a visitor nothing about whether it works."""
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+
+
+def test_root_lists_every_route_it_documents(client):
+    body = client.get("/").text
+    for path in ("/health", "/config", "/alerts", "/timeline", "/simulate", "/sidecar/"):
+        assert path in body
+
+
+def test_root_shows_the_live_competitor_list(client):
+    from app import service
+
+    body = client.get("/").text
+    for name in service.competitors:
+        assert name in body
+
+
+def test_config_route_returns_the_verb(client):
+    verb = client.get("/config").json()
+    assert verb["customer_role"] == "remote-caller"
+    assert "hints" in verb
+
+
+def test_simulate_produces_an_alert(client):
+    response = client.post("/simulate", json={"text": "we run Northwind", "final": True})
+    assert response.status_code == 200
+    assert [a["name"] for a in response.json()["new_alerts"]] == ["Northwind"]
+
+
+def test_simulate_without_text_explains_itself(client):
+    body = client.post("/simulate", json={}).json()
+    assert "example" in body
+
+
+def test_alerts_route_accumulates(client):
+    before = client.get("/alerts").json()["count"]
+    client.post("/simulate", json={"text": "and Globex too", "final": True})
+    assert client.get("/alerts").json()["count"] == before + 1
+
+
+def test_timeline_says_so_when_empty():
+    # A fresh service, so the timeline has nothing in it yet.
+    from fastapi.testclient import TestClient
+
+    from app import CompetitorSidecar
+
+    fresh = CompetitorSidecar(public_url="https://x.example.com")
+    from fastapi import FastAPI
+    from fastapi.responses import PlainTextResponse
+
+    probe = FastAPI()
+
+    @probe.get("/timeline", response_class=PlainTextResponse)
+    async def timeline():
+        return fresh.timeline.render()
+
+    assert "TRANSCRIPT" in TestClient(probe).get("/timeline").text
