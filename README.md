@@ -5,12 +5,30 @@ the customer names a competitor, and posts that out to your server. It never
 speaks into the call.
 
 This is the `ai_sidecar` SWML verb. The listener does not own the call, so the
-host here is `SWMLService`, not `AgentBase`.
+host is `SWMLService`, not `AgentBase`.
 
-## See it work without an account
+**Live:** https://sidecar-demo.signalwire.me
+
+> There is also [signalwire-demos/sidecar](https://github.com/signalwire-demos/sidecar),
+> a much larger demo of the same verb with a rep workspace, live monitor and
+> CDR. This repo is the small one: the "build it in under an hour" version that
+> goes with the quickstart.
+
+## Install
+
+Requires Python 3.11 or newer, and `signalwire-sdk` **3.4.1 or newer**. The
+`ai_sidecar` verb does not exist in 3.0.2.
 
 ```bash
-python -m venv venv && ./venv/bin/pip install -r requirements.txt
+git clone https://github.com/signalwire-demos/sidecar-competitor-alerts.git
+cd sidecar-competitor-alerts
+python3 -m venv venv
+./venv/bin/pip install -r requirements.txt
+```
+
+## Run it with no SignalWire account
+
+```bash
 ./venv/bin/python run_demo.py
 ```
 
@@ -25,68 +43,126 @@ remote-caller: support desk, so I want to      |
 
 That right-hand column is the point. The alert lands with nine words of the
 sentence still to come, which is what "arrives while they are still talking"
-looks like when you write it down.
+looks like written down.
 
-We count words rather than milliseconds on purpose. Position is an observable
-fact about the transcript. A duration would be a performance claim, and those
-need measurement, date and name attached before they go anywhere public.
+We count words rather than milliseconds deliberately. Position is an
+observable fact about the transcript. A duration would be a performance claim,
+and those need measurement, date and name attached before they go anywhere
+public.
 
-## Run it against a real call
+## Run the service
 
 ```bash
-cp .env.example .env      # fill in PUBLIC_URL and your SignalWire credentials
-./venv/bin/python app.py
+cp .env.example .env      # PUBLIC_URL is the only one that matters to start
+./venv/bin/python app.py  # http://localhost:8080
 ```
 
-Point a call at the service and it serves SWML that answers, attaches the
-sidecar, and hangs up. Two routes take everything the sidecar produces:
+Then drive it without a call:
 
-| Route | What arrives |
+```bash
+curl -s -X POST http://localhost:8080/simulate \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"we already run Acme Cloud for the desk","final":true}'
+
+curl -s http://localhost:8080/alerts
+curl -s http://localhost:8080/timeline
+```
+
+Open `http://localhost:8080/` for the index: every route, the competitor list,
+and the live `ai_sidecar` verb this service emits.
+
+## Routes
+
+| Route | What it does |
 |---|---|
-| `POST /sidecar/swaig` | the sidecar's LLM calling `flag_competitor` |
-| `POST /sidecar/events` | lifecycle and transcription events |
+| `GET /` | Index page |
+| `GET /health` | Liveness, plus how many competitors are loaded |
+| `GET /config` | The `ai_sidecar` verb this service emits |
+| `GET /alerts` | Competitor mentions recorded so far |
+| `GET /timeline` | Transcript and alerts on one clock |
+| `POST /simulate` | Feed a line of speech in, no call needed |
+| `GET /sidecar/` | The SWML the platform fetches (basic auth) |
+| `POST /sidecar/events` | Lifecycle and transcription events |
+| `POST /sidecar/swaig` | Tool calls from the sidecar's own LLM |
 
-## Two paths to the same alert
+## Environment
 
-The LLM path is the product: the sidecar hears a competitor and calls the tool.
-The local path re-runs a deterministic matcher over the transcription events.
-Both feed one sink, which collapses them into a single alert and records which
-paths agreed.
+| Variable | Required | What it is |
+|---|---|---|
+| `PUBLIC_URL` | yes | Public base URL. The verb advertises `{PUBLIC_URL}/sidecar/events` and `/sidecar/swaig`, so it has to be reachable by the platform |
+| `ALERT_WEBHOOK_URL` | no | Where alerts are forwarded. Omit to log only |
+| `COMPETITORS_FILE` | no | Defaults to `competitors.txt` |
+| `CUSTOMER_LEGS` | no | Defaults to `a` |
+| `PORT` | no | Defaults to 8080 |
 
-Keeping both is deliberate. The LLM path is what a customer would build. The
-local path runs offline, runs in CI, and tells you when the two disagree.
+No SignalWire credentials are needed. This service is called *by* the
+platform; it does not call out.
 
-## Configuration
+## Deploy to Dokku
 
-Competitors live in `competitors.txt`, one per line. They are passed to the
-verb as `hints`, because competitor names are exactly the words a general
-speech model is most likely to mangle.
+```bash
+# on the Dokku host
+dokku apps:create sidecar-demo
 
-`direction` is set to both legs and `customer_role` names the remote party.
-Listening to one leg is the fastest way to get half a conversation and wonder
-why nothing fires.
+# from your machine
+ssh dokku@your-dokku-host config:set --no-restart sidecar-demo \
+  PUBLIC_URL=https://sidecar-demo.example.com
+
+git remote add dokku dokku@your-dokku-host:sidecar-demo
+git push dokku main
+```
+
+TLS, once DNS points at the host:
+
+```bash
+ssh dokku@your-dokku-host config:set --no-restart sidecar-demo \
+  DOKKU_LETSENCRYPT_EMAIL=you@example.com
+ssh dokku@your-dokku-host letsencrypt:enable sidecar-demo
+```
+
+`Procfile` runs gunicorn with a uvicorn worker. `CHECKS` asks for `/health`.
+
+> **Why `/health` exists.** `SWMLService` returns a bare `APIRouter` and
+> registers no health route of its own, unlike `AgentBase`. Without the
+> FastAPI host app in `app.py` the container starts perfectly happily and the
+> deploy still fails on six 404s. Mounting the router at `/sidecar` also keeps
+> the paths matching the absolute URLs the verb advertises.
 
 ## Tests
 
 ```bash
 ./venv/bin/pip install -r requirements-dev.txt
-./venv/bin/python -m pytest tests/ -q
+./venv/bin/python -m pytest -q
 ```
 
-56 tests. The detector gets most of them, including the one rule worth knowing:
-when a configured name is a prefix of a longer one ("Acme" and "Acme Cloud"),
-it holds for a single token rather than firing the short name and being wrong
-half the time. `tests/test_swml.py` asserts the shape of the emitted verb
-against the installed SDK, so a platform change fails there first.
+67 tests. The detector gets most of them, including the one rule worth
+knowing: when a configured name is a prefix of a longer one ("Acme" and "Acme
+Cloud") it holds for a single token rather than firing the short name and being
+wrong half the time. `tests/test_swml.py` asserts the emitted verb against the
+installed SDK, so a platform change fails there first.
+
+## Configuration notes
+
+Competitors live in `competitors.txt`, one per line. They are passed to the
+verb as `hints`, because competitor names are exactly the words a general
+speech model tends to mangle.
+
+`direction` is set to both legs and `customer_role` names the remote party.
+Listening to one leg is the fastest way to get half a conversation and wonder
+why nothing fires.
+
+## Two paths to the same alert
+
+The LLM path is the product: the sidecar hears a competitor and calls the
+`flag_competitor` tool. The local path re-runs a deterministic matcher over the
+transcription events. Both feed one sink, which collapses them into a single
+alert and records which paths agreed.
+
+Keeping both is deliberate. The LLM path is what a customer would build. The
+local path runs offline, runs in CI, and tells you when the two disagree.
 
 ## What this does not do
 
-- **No whisper.** Nothing it produces re-enters the call audio. There is no
-  path back in, by design.
-- **No widget.** There is no agent-facing UI here, and none is planned in this
-  demo.
-- **No pricing.** Nothing in this repo says what the feature costs.
-- **No latency numbers.** See above.
-
-Requires `signalwire-sdk>=3.4.1`. Earlier versions do not carry the
-`ai_sidecar` verb.
+- **No whisper.** Nothing it produces re-enters the call audio.
+- **No widget**, and no agent-facing UI.
+- **No pricing**, and no latency numbers.
