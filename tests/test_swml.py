@@ -227,3 +227,15 @@ def test_timeline_says_so_when_empty():
         return fresh.timeline.render()
 
     assert "TRANSCRIPT" in TestClient(probe).get("/timeline").text
+
+
+# ── brand ────────────────────────────────────────────────────────────
+
+def test_landing_page_is_on_brand(client):
+    from brandcheck import assert_headings_are_neutral, assert_on_brand, assert_themes, assert_typography
+
+    body = client.get("/").text
+    assert_on_brand(body)
+    assert_typography(body)
+    assert_themes(body)
+    assert_headings_are_neutral(body)

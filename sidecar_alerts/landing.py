@@ -22,24 +22,7 @@ ROUTES = [
     ("POST", "/sidecar/swaig", "Tool calls from the sidecar's own LLM.", ""),
 ]
 
-CSS = """
-:root{color-scheme:light dark;--line:rgba(128,128,140,.28);--mono:ui-monospace,'SF Mono',Menlo,monospace}
-body{font:15px/1.65 system-ui,sans-serif;margin:0;padding:32px 24px 64px;max-width:860px}
-h1{font-size:1.35rem;margin:0 0 6px}h2{font-size:1rem;margin:32px 0 10px}
-p{margin:0 0 12px;max-width:68ch}.muted{opacity:.7;font-size:13.5px}
-table{border-collapse:collapse;width:100%;font-size:14px;margin-bottom:8px}
-th{text-align:left;font-size:11px;letter-spacing:.09em;text-transform:uppercase;opacity:.6;
-   padding:0 12px 8px 0;border-bottom:1px solid var(--line)}
-td{padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
-td:first-child{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
-code,pre{font-family:var(--mono);font-size:12.5px}
-pre{background:rgba(128,128,140,.10);border:1px solid var(--line);border-radius:8px;
-    padding:12px 14px;overflow-x:auto;margin:0 0 12px}
-.tag{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-radius:20px;
-     padding:1px 8px;opacity:.75;white-space:nowrap}
-ul{margin:0 0 12px;padding-left:20px}li{margin-bottom:5px}
-a{color:inherit}
-"""
+from . import theme  # noqa: E402
 
 
 def render(*, service, base_url: str) -> str:
@@ -56,8 +39,10 @@ def render(*, service, base_url: str) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Competitor alerts</title><style>{CSS}</style></head><body>
+<title>Competitor alerts</title>
+{theme.FONTS}<style>{theme.CSS}</style></head><body><div class="wrap">
 
+<div class="eyebrow">SignalWire &middot; ai_sidecar</div>
 <h1>Competitor alerts</h1>
 <p class="muted">
 An AI listener rides along on a call already in progress, notices when a
@@ -65,7 +50,8 @@ competitor is named, and posts that out over HTTP. It never speaks into the
 call. This is the <code>ai_sidecar</code> SWML verb.
 </p>
 
-<h2>Try it without a call</h2>
+<div class="panel">
+<h2 style="margin-top:0">Try it without a call</h2>
 <p>Feed a line of speech in and watch an alert come back:</p>
 <pre>curl -s -X POST {base}/simulate \\
   -H 'Content-Type: application/json' \\
@@ -73,6 +59,7 @@ call. This is the <code>ai_sidecar</code> SWML verb.
 <p>Then look at <a href="/alerts">/alerts</a> and <a href="/timeline">/timeline</a>.
 The timeline is the interesting one: it shows how many words of the sentence
 were still to come when the alert fired.</p>
+</div>
 
 <h2>Routes</h2>
 <table><thead><tr><th>Route</th><th>What it does</th><th></th></tr></thead>
@@ -92,4 +79,6 @@ names are exactly the words a general speech model tends to mangle.</p>
 <li>No widget, and no agent-facing UI.</li>
 <li>No pricing, and no latency numbers.</li>
 </ul>
-</body></html>"""
+
+<footer>Runs on the <code>ai_sidecar</code> SWML verb. Requires signalwire-sdk 3.4.1 or newer.</footer>
+</div></body></html>"""
