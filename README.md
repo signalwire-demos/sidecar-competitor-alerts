@@ -7,7 +7,7 @@ speaks into the call.
 This is the `ai_sidecar` SWML verb. The listener does not own the call, so the
 host is `SWMLService`, not `AgentBase`.
 
-**Live:** https://sidecar-demo.signalwire.me
+**Live:** https://sidecar-demo.signalwire.me · call **+1 (201) 361-9825**
 
 > There is also [signalwire-demos/sidecar](https://github.com/signalwire-demos/sidecar),
 > a much larger demo of the same verb with a rep workspace, live monitor and
@@ -78,6 +78,8 @@ and the live `ai_sidecar` verb this service emits.
 | `GET /` | Index page |
 | `GET /health` | Liveness, plus how many competitors are loaded |
 | `GET /config` | The `ai_sidecar` verb this service emits |
+| `GET /live/stream` | Live events, as Server-Sent Events |
+| `GET /live/state` | Recent calls and their events, as JSON |
 | `GET /alerts` | Competitor mentions recorded so far |
 | `GET /timeline` | Transcript and alerts on one clock |
 | `POST /simulate` | Feed a line of speech in, no call needed |
@@ -90,7 +92,8 @@ and the live `ai_sidecar` verb this service emits.
 | Variable | Required | What it is |
 |---|---|---|
 | `PUBLIC_URL` | yes | Public base URL. The verb advertises `{PUBLIC_URL}/sidecar/events` and `/sidecar/swaig`, so it has to be reachable by the platform |
-| `TO_NUMBER` | for a call | Where an inbound call is bridged. The sidecar listens to both legs. Unset, the call is answered and hung up |
+| `TO_NUMBER` | for a call | Where an inbound call is bridged: a number, SIP URI, or resource address. The live demo uses `/public/sidecar-demo-rep`, a SWML-webhook resource pointing at `/rep/`. Unset, the call is answered and hung up |
+| `DEMO_NUMBER` | no | The number visitors dial. Display only: shown on the landing page |
 | `FROM_NUMBER` | for a call | Caller ID on the bridged leg; a number in your space |
 | `SWML_BASIC_AUTH_USER` / `SWML_BASIC_AUTH_PASSWORD` | yes, deployed | Protects `/sidecar/*`. The verb embeds them in its webhook URLs so the platform can authenticate; unset, the SDK invents a password per process |
 | `ALERT_WEBHOOK_URL` | no | Where alerts are forwarded. Omit to log only |
@@ -157,9 +160,32 @@ why nothing fires.
 ## Test it from a phone
 
 1. Point a number's inbound call handler at `https://USER:PASS@your-host/sidecar/`.
-2. Call it. You are bridged to `TO_NUMBER`; the sidecar hears both legs.
+2. Call it. You are bridged to `TO_NUMBER`; the sidecar hears both legs. On the
+   live demo that is Sam, an AI sales rep served at `/rep/`, so nobody has to
+   pick up: create a SWML-webhook resource whose URL is
+   `https://USER:PASS@your-host/rep/` and set `TO_NUMBER=/public/<its-name>`.
 3. As the caller, name a competitor: "we run Acme Cloud for the support desk".
 4. Watch `GET /alerts` and `GET /timeline`.
+
+## The live page
+
+`/` is a live view of calls, fed by `/live/stream` (Server-Sent Events: a
+snapshot of the last few calls, then every event as it happens):
+
+- the transcript, both sides, as each line is spoken, competitor names marked
+- alert cards, showing which paths agreed (sidecar AI, keyword match)
+- the sidecar AI's own decisions: each `skip` with its reason, each tool call
+- the end-of-call summary and metrics from the platform
+
+Everything is in memory in one worker; a restart clears it. Calls are shown to
+everyone on the page, with caller numbers masked to the last four digits.
+Set `SIDECAR_DEBUG_RAW=1` to log every raw event the platform sends.
+
+A real call delivers three event shapes to `/sidecar/events`:
+`{"call_info", "utterance"}` per spoken line,
+`{"call_info", "sidecar_event": {"type": ...}}` for the sidecar's LLM loop
+(`start`, `turn`, `request`, `tool_call`, `skip`, `tool_result`, `stop`,
+`final`), and `{"call_info", "conversation_summary", "metrics"}` at the end.
 
 ## Two paths to the same alert
 
