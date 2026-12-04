@@ -78,6 +78,8 @@ and the live `ai_sidecar` verb this service emits.
 | `GET /` | Index page |
 | `GET /health` | Liveness, plus how many competitors are loaded |
 | `GET /config` | The `ai_sidecar` verb this service emits |
+| `GET /live/stream` | Live events, as Server-Sent Events |
+| `GET /live/state` | Recent calls and their events, as JSON |
 | `GET /alerts` | Competitor mentions recorded so far |
 | `GET /timeline` | Transcript and alerts on one clock |
 | `POST /simulate` | Feed a line of speech in, no call needed |
@@ -164,6 +166,26 @@ why nothing fires.
    `https://USER:PASS@your-host/rep/` and set `TO_NUMBER=/public/<its-name>`.
 3. As the caller, name a competitor: "we run Acme Cloud for the support desk".
 4. Watch `GET /alerts` and `GET /timeline`.
+
+## The live page
+
+`/` is a live view of calls, fed by `/live/stream` (Server-Sent Events: a
+snapshot of the last few calls, then every event as it happens):
+
+- the transcript, both sides, as each line is spoken, competitor names marked
+- alert cards, showing which paths agreed (sidecar AI, keyword match)
+- the sidecar AI's own decisions: each `skip` with its reason, each tool call
+- the end-of-call summary and metrics from the platform
+
+Everything is in memory in one worker; a restart clears it. Calls are shown to
+everyone on the page, with caller numbers masked to the last four digits.
+Set `SIDECAR_DEBUG_RAW=1` to log every raw event the platform sends.
+
+A real call delivers three event shapes to `/sidecar/events`:
+`{"call_info", "utterance"}` per spoken line,
+`{"call_info", "sidecar_event": {"type": ...}}` for the sidecar's LLM loop
+(`start`, `turn`, `request`, `tool_call`, `skip`, `tool_result`, `stop`,
+`final`), and `{"call_info", "conversation_summary", "metrics"}` at the end.
 
 ## Two paths to the same alert
 

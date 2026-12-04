@@ -267,7 +267,7 @@ function renderCalls() {
     const b = document.createElement("button");
     b.className = c.call_id === selected ? "sel" : "";
     const when = new Date(c.started_at * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
-    b.textContent = (c.ended_at ? "" : "● ") + (c.simulated ? "typed lines" : c.caller || "call") + " · " + when;
+    b.textContent = (c.ended_at || c.simulated ? "" : "● ") + (c.simulated ? "typed lines" : c.caller || "call") + " · " + when;
     b.onclick = () => { follow = false; select(c.call_id); };
     el.append(b);
   });

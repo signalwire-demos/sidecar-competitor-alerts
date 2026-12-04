@@ -148,3 +148,23 @@ def test_live_routes_exist():
     from app import app
 
     assert TestClient(app).get("/live/state").json()["calls"] is not None
+
+
+def test_caller_filled_in_when_start_event_had_none(service):
+    service.on_sidecar_event(loop_event(type="start", model="m", tools=[]))
+    assert service.live.snapshot()["calls"][-1]["caller"] == "unknown caller"
+    service.on_sidecar_event(utterance("local-caller", "Hi there.", "u1"))
+    assert service.live.snapshot()["calls"][-1]["caller"] == "•••• 4567"
+
+
+def test_call_ends_once(service):
+    service.on_sidecar_event(loop_event(type="stop", stop_reason="transcribe_close"))
+    service.on_sidecar_event(loop_event(type="final", summary="done", stop_reason="transcribe_close"))
+    assert kinds(service).count("call_ended") == 1
+
+
+def test_run_together_summaries_keep_the_first():
+    from app import _first_summary
+
+    assert _first_summary("Ended politely.The team has 50.") == "Ended politely."
+    assert _first_summary("One. Two.") == "One. Two."

@@ -96,6 +96,16 @@ class LiveHub:
         with self._lock:
             return call_id in self._calls
 
+    def caller_of(self, call_id: str) -> str:
+        with self._lock:
+            call = self._calls.get(call_id)
+            return call["caller"] if call else ""
+
+    def is_ended(self, call_id: str) -> bool:
+        with self._lock:
+            call = self._calls.get(call_id)
+            return bool(call and call["ended_at"])
+
     # ── reading ──────────────────────────────────────────────────────
 
     def snapshot(self) -> dict:

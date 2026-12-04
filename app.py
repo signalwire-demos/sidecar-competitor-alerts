@@ -18,6 +18,7 @@ Run:
 import json
 import logging
 import os
+import re
 import time
 from urllib.parse import quote
 
@@ -218,7 +219,7 @@ class CompetitorSidecar(SWMLService):
         elif body.get("conversation_summary") is not None:
             self.live.publish(
                 "summary", call_id,
-                summary=body.get("conversation_summary") or "",
+                summary=_first_summary(body.get("conversation_summary") or ""),
                 metrics=body.get("metrics") or {},
             )
         elif body.get("type") == "transcription":
@@ -228,9 +229,14 @@ class CompetitorSidecar(SWMLService):
         return None
 
     def _ensure_call(self, call_id: str, body: dict) -> None:
-        if self.live.has_call(call_id):
-            return
         channel = body.get("channel_data") or {}
+        if self.live.has_call(call_id):
+            # The sidecar's start event carries no channel_data; utterances do.
+            # Fill the caller in the first time it shows up.
+            number = channel.get("caller_id_number")
+            if number and self.live.caller_of(call_id) in ("", "unknown caller"):
+                self.live.publish("call_started", call_id, caller=mask_number(number))
+            return
         simulated = call_id == "simulated"
         self.live.publish(
             "call_started", call_id,
@@ -285,7 +291,9 @@ class CompetitorSidecar(SWMLService):
         elif kind in ("stop", "final"):
             if kind == "final" and ev.get("summary"):
                 self.live.publish("sidecar_summary", call_id, summary=ev["summary"])
-            self.live.publish("call_ended", call_id, reason=ev.get("stop_reason") or kind)
+            # Both stop and final arrive; the call ends once.
+            if not self.live.is_ended(call_id):
+                self.live.publish("call_ended", call_id, reason=ev.get("stop_reason") or kind)
 
     def _on_transcription(self, call_id: str, body: dict) -> None:
         text = body.get("text", "")
@@ -310,6 +318,14 @@ class CompetitorSidecar(SWMLService):
                 leg=mention.leg, name=mention.name, ts=mention.at,
                 utterance_id=mention.utterance_id,
             )
+
+
+def _first_summary(text: str) -> str:
+    """The platform can send two summaries run together ("...politely.The
+    support team..."). Keep the first: a sentence end with no space after it
+    is where the second begins."""
+    m = re.search(r"[.!?](?=[A-Z])", text)
+    return text[: m.end()] if m else text
 
 
 service = CompetitorSidecar()
