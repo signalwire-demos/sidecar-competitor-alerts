@@ -15,6 +15,7 @@ Run:
     python app.py
 """
 
+import json
 import logging
 import os
 from urllib.parse import quote
@@ -107,6 +108,13 @@ class CompetitorSidecar(SWMLService):
             # Recognition hints. Competitor names are exactly the words a
             # general model is most likely to mangle.
             "hints": list(self.competitors),
+            # Stream events while the call is live, not just at the end.
+            "params": {
+                "live_events": True,
+                "verbose_utterances": True,
+                "ai_summary": True,
+                "final_summary": True,
+            },
             "url": f"{base}/sidecar/events",
             "SWAIG": {
                 "defaults": {"web_hook_url": f"{base}/sidecar/swaig"}
@@ -157,6 +165,7 @@ class CompetitorSidecar(SWMLService):
     def on_sidecar_event(self, request, body):
         """Sidecar lifecycle and transcription events arrive here as JSON."""
         body = body or {}
+        logger.info("sidecar raw event: %s", json.dumps(body, default=str)[:4000])
         if body.get("type") != "transcription":
             logger.info("sidecar event: %s", body.get("type", "<unknown>"))
             return
