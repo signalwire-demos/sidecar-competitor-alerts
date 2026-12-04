@@ -22,30 +22,16 @@ ROUTES = [
     ("POST", "/sidecar/events", "Lifecycle and transcription events from the sidecar.", ""),
     ("POST", "/sidecar/swaig", "Tool calls from the sidecar's own LLM.", ""),
     ("GET", "/rep/", "The AI sales rep callers are connected to.", "basic auth"),
+    ("GET", "/live/stream", "Everything happening on calls, as Server-Sent Events.", ""),
+    ("GET", "/live/state", "The recent calls and their events, as JSON.", ""),
 ]
 
-from . import theme  # noqa: E402
+from . import live_page, theme  # noqa: E402
 
 
 def _pretty(number: str) -> str:
     m = re.fullmatch(r"\+1(\d{3})(\d{3})(\d{4})", number)
     return f"+1 ({m[1]}) {m[2]}-{m[3]}" if m else number
-
-
-def _phone_panel(number: str) -> str:
-    if not number:
-        return ""
-    n = html.escape(number)
-    return f"""<div class="panel">
-<h2 style="margin-top:0">Try it from a phone</h2>
-<p style="font-size:1.6rem;font-weight:600;margin:.2em 0"><a href="tel:{n}">{html.escape(_pretty(number))}</a></p>
-<p>Call it and you reach Sam, an AI sales rep. Chat as a prospect and name a
-competitor, for example: &ldquo;we run Acme Cloud for the support desk
-today.&rdquo; Sam never hears about the alerts; the sidecar listening on the
-call does. Watch them land on <a href="/alerts">/alerts</a> and
-<a href="/timeline">/timeline</a> while you talk.</p>
-</div>
-"""
 
 
 def render(*, service, base_url: str) -> str:
@@ -58,13 +44,14 @@ def render(*, service, base_url: str) -> str:
     competitors = "".join(f"<li>{html.escape(c)}</li>" for c in service.competitors)
     verb = html.escape(json.dumps(service.sidecar_config(), indent=2))
     base = html.escape(base_url or "")
-    phone = _phone_panel(getattr(service, "demo_number", ""))
+    number = getattr(service, "demo_number", "") or ""
+    live = live_page.markup(demo_number=number, pretty_number=_pretty(number))
 
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Competitor alerts</title>
-{theme.FONTS}<style>{theme.CSS}</style></head><body><div class="wrap">
+{theme.FONTS}<style>{theme.CSS}{live_page.CSS}</style></head><body><div class="wrap wide">
 
 <div class="eyebrow">SignalWire &middot; ai_sidecar</div>
 <h1>Competitor alerts</h1>
@@ -74,8 +61,9 @@ competitor is named, and posts that out over HTTP. It never speaks into the
 call. This is the <code>ai_sidecar</code> SWML verb.
 </p>
 
-{phone}<div class="panel">
-<h2 style="margin-top:0">Try it without a call</h2>
+{live}
+<div class="panel">
+<h2 style="margin-top:0">Try it from a terminal</h2>
 <p>Feed a line of speech in and watch an alert come back:</p>
 <pre>curl -s -X POST {base}/simulate \\
   -H 'Content-Type: application/json' \\
@@ -105,4 +93,4 @@ names are exactly the words a general speech model tends to mangle.</p>
 </ul>
 
 <footer>Runs on the <code>ai_sidecar</code> SWML verb. Requires signalwire-sdk 3.4.1 or newer.</footer>
-</div></body></html>"""
+</div>{live_page.script(list(service.competitors))}</body></html>"""

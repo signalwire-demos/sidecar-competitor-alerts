@@ -318,4 +318,4 @@ def test_landing_hides_the_phone_panel_without_a_number():
     from sidecar_alerts import landing
 
     svc = SimpleNamespace(competitors=["Acme"], demo_number="", sidecar_config=lambda: {})
-    assert "Try it from a phone" not in landing.render(service=svc, base_url="")
+    assert "tel:" not in landing.render(service=svc, base_url="")
