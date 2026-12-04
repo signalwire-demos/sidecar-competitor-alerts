@@ -95,7 +95,7 @@ def test_flag_competitor_ignores_a_company_not_on_the_list(service):
 
 def test_transcription_event_drives_the_detector(service):
     service.sink.alerts.clear()
-    service.on_sidecar_event(None, {
+    service.on_sidecar_event({
         "type": "transcription",
         "text": "we evaluated Northwind",
         "ts": 7.0,
@@ -108,13 +108,13 @@ def test_transcription_event_drives_the_detector(service):
 
 def test_non_transcription_events_are_ignored(service):
     service.sink.alerts.clear()
-    service.on_sidecar_event(None, {"type": "call_started"})
+    service.on_sidecar_event({"type": "call_started"})
     assert service.sink.alerts == []
 
 
 def test_empty_event_body_is_survivable(service):
-    service.on_sidecar_event(None, None)
-    service.on_sidecar_event(None, {})
+    service.on_sidecar_event(None)
+    service.on_sidecar_event({})
 
 
 # ── the host app ─────────────────────────────────────────────────────

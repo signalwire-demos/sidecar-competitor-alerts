@@ -162,10 +162,15 @@ class CompetitorSidecar(SWMLService):
 
     # ── The transcription path in ────────────────────────────────────
 
-    def on_sidecar_event(self, request, body):
-        """Sidecar lifecycle and transcription events arrive here as JSON."""
+    def on_sidecar_event(self, body, headers=None):
+        """Sidecar lifecycle and transcription events arrive here as JSON.
+
+        SWMLService calls routing callbacks as (body, headers). Getting that
+        order backwards hands the headers in as the event, and every real
+        event is silently dropped.
+        """
         body = body or {}
-        logger.info("sidecar raw event: %s", json.dumps(body, default=str)[:4000])
+        logger.info("sidecar raw event: %s", json.dumps(body, default=str)[:6000])
         if body.get("type") != "transcription":
             logger.info("sidecar event: %s", body.get("type", "<unknown>"))
             return
@@ -248,7 +253,7 @@ async def simulate(body: dict):
         return {"error": "give me some text", "example": {"text": "we run Acme Cloud", "final": True}}
 
     before = len(service.sink.alerts)
-    service.on_sidecar_event(None, {
+    service.on_sidecar_event({
         "type": "transcription",
         "text": text,
         "ts": float((body or {}).get("ts") or _next_ts()),
