@@ -26,6 +26,7 @@ from signalwire.core.swml_service import SWMLService
 
 import config
 from sidecar_alerts import AlertSink, CompetitorDetector, Timeline, landing
+from sidecar_alerts.rep import SalesRep
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO, force=True)
@@ -44,6 +45,7 @@ class CompetitorSidecar(SWMLService):
         )
         self.public_url = (public_url or os.environ.get("PUBLIC_URL", "")).rstrip("/")
         self.competitors = config.load_competitors()
+        self.demo_number = config.DEMO_NUMBER
 
         self.detector = CompetitorDetector(self.competitors)
         self.sink = AlertSink(webhook_url=config.ALERT_WEBHOOK_URL)
@@ -263,6 +265,11 @@ def _next_ts() -> float:
 # Mounted at /sidecar so the paths match the URLs advertised in the verb:
 # {PUBLIC_URL}/sidecar/events and {PUBLIC_URL}/sidecar/swaig.
 app.include_router(service.as_router(), prefix="/sidecar")
+
+# The AI rep callers are bridged to (TO_NUMBER points at a SignalWire resource
+# whose SWML URL is {PUBLIC_URL}/rep/), so the demo works with nobody on call.
+rep = SalesRep()
+app.include_router(rep.as_router(), prefix="/rep")
 
 if __name__ == "__main__":
     import uvicorn

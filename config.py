@@ -20,6 +20,9 @@ ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL") or None
 # is only useful for checking that the platform can fetch the document.
 FROM_NUMBER = os.environ.get("FROM_NUMBER", "").strip()
 TO_NUMBER = os.environ.get("TO_NUMBER", "").strip()
+# The number visitors dial, shown on the landing page. Display only: the
+# number's call handler is configured in the space, not here.
+DEMO_NUMBER = os.environ.get("DEMO_NUMBER", "").strip()
 
 CUSTOMER_LEGS = tuple(
     leg.strip() for leg in os.environ.get("CUSTOMER_LEGS", "a").split(",") if leg.strip()

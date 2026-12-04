@@ -282,3 +282,40 @@ def test_no_bridge_without_to_number(monkeypatch):
     monkeypatch.setattr(config, "TO_NUMBER", "")
     names = [next(iter(v)) for v in _main(CompetitorSidecar(public_url="https://demo.example.com"))]
     assert "connect" not in names
+
+
+# ── the AI rep and the public number ─────────────────────────────────
+
+def test_rep_serves_an_ai_document():
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from app import app, rep
+
+    client = TestClient(app)
+    assert client.get("/rep/").status_code == 401
+    user, password = rep.get_basic_auth_credentials()
+    doc = json.loads(client.get("/rep/", auth=(user, password)).text)
+    assert any("ai" in v for v in doc["sections"]["main"])
+
+
+def test_landing_shows_the_demo_number(monkeypatch):
+    from types import SimpleNamespace
+
+    from sidecar_alerts import landing
+
+    svc = SimpleNamespace(competitors=["Acme"], demo_number="+12013619825",
+                          sidecar_config=lambda: {})
+    body = landing.render(service=svc, base_url="https://x.example.com")
+    assert "+1 (201) 361-9825" in body
+    assert 'href="tel:+12013619825"' in body
+
+
+def test_landing_hides_the_phone_panel_without_a_number():
+    from types import SimpleNamespace
+
+    from sidecar_alerts import landing
+
+    svc = SimpleNamespace(competitors=["Acme"], demo_number="", sidecar_config=lambda: {})
+    assert "Try it from a phone" not in landing.render(service=svc, base_url="")

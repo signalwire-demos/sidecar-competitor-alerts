@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 
 ROUTES = [
     ("GET", "/", "This page.", ""),
@@ -20,9 +21,31 @@ ROUTES = [
     ("GET", "/sidecar/", "The SWML document the platform fetches.", "basic auth"),
     ("POST", "/sidecar/events", "Lifecycle and transcription events from the sidecar.", ""),
     ("POST", "/sidecar/swaig", "Tool calls from the sidecar's own LLM.", ""),
+    ("GET", "/rep/", "The AI sales rep callers are connected to.", "basic auth"),
 ]
 
 from . import theme  # noqa: E402
+
+
+def _pretty(number: str) -> str:
+    m = re.fullmatch(r"\+1(\d{3})(\d{3})(\d{4})", number)
+    return f"+1 ({m[1]}) {m[2]}-{m[3]}" if m else number
+
+
+def _phone_panel(number: str) -> str:
+    if not number:
+        return ""
+    n = html.escape(number)
+    return f"""<div class="panel">
+<h2 style="margin-top:0">Try it from a phone</h2>
+<p style="font-size:1.6rem;font-weight:600;margin:.2em 0"><a href="tel:{n}">{html.escape(_pretty(number))}</a></p>
+<p>Call it and you reach Sam, an AI sales rep. Chat as a prospect and name a
+competitor, for example: &ldquo;we run Acme Cloud for the support desk
+today.&rdquo; Sam never hears about the alerts; the sidecar listening on the
+call does. Watch them land on <a href="/alerts">/alerts</a> and
+<a href="/timeline">/timeline</a> while you talk.</p>
+</div>
+"""
 
 
 def render(*, service, base_url: str) -> str:
@@ -35,6 +58,7 @@ def render(*, service, base_url: str) -> str:
     competitors = "".join(f"<li>{html.escape(c)}</li>" for c in service.competitors)
     verb = html.escape(json.dumps(service.sidecar_config(), indent=2))
     base = html.escape(base_url or "")
+    phone = _phone_panel(getattr(service, "demo_number", ""))
 
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -50,7 +74,7 @@ competitor is named, and posts that out over HTTP. It never speaks into the
 call. This is the <code>ai_sidecar</code> SWML verb.
 </p>
 
-<div class="panel">
+{phone}<div class="panel">
 <h2 style="margin-top:0">Try it without a call</h2>
 <p>Feed a line of speech in and watch an alert come back:</p>
 <pre>curl -s -X POST {base}/simulate \\
