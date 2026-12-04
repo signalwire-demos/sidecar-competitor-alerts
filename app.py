@@ -21,7 +21,7 @@ import os
 from urllib.parse import quote
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from signalwire.core.swml_service import SWMLService
 
@@ -274,6 +274,44 @@ def _next_ts() -> float:
 # Mounted at /sidecar so the paths match the URLs advertised in the verb:
 # {PUBLIC_URL}/sidecar/events and {PUBLIC_URL}/sidecar/swaig.
 app.include_router(service.as_router(), prefix="/sidecar")
+
+# A scripted prospect, for placing a test call without a human on either end:
+# dial the demo number with url={PUBLIC_URL}/sample-caller and this side
+# speaks the lines while Sam answers. Behind the same basic auth as /sidecar.
+_SAMPLE_LINES = [
+    (6000, "Hi. We are a support team of about fifty people."),
+    (9000, "Right now we run Acme Cloud for the support desk, and we are also looking at Northwind."),
+    (12000, "Mostly the price. Our renewal is in March."),
+    (10000, "Thanks, goodbye."),
+]
+
+
+@app.api_route("/sample-caller", methods=["GET", "POST"], include_in_schema=False)
+async def sample_caller(request: Request):
+    import secrets
+
+    from fastapi.responses import JSONResponse
+
+    user, password = service.get_basic_auth_credentials()
+    auth = request.headers.get("authorization", "")
+    import base64
+
+    ok = False
+    if auth.lower().startswith("basic "):
+        try:
+            u, _, p = base64.b64decode(auth[6:]).decode().partition(":")
+            ok = secrets.compare_digest(u, user) and secrets.compare_digest(p, password)
+        except Exception:
+            ok = False
+    if not ok:
+        return JSONResponse({"error": "unauthorized"}, status_code=401,
+                            headers={"WWW-Authenticate": "Basic"})
+    main = []
+    for pause, line in _SAMPLE_LINES:
+        main += [{"sleep": pause}, {"play": {"url": "say:" + line}}]
+    main += [{"sleep": 2000}, {"hangup": {}}]
+    return {"version": "1.0.0", "sections": {"main": main}}
+
 
 # The AI rep callers are bridged to (TO_NUMBER points at a SignalWire resource
 # whose SWML URL is {PUBLIC_URL}/rep/), so the demo works with nobody on call.
