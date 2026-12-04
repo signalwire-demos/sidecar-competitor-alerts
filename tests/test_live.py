@@ -168,3 +168,21 @@ def test_run_together_summaries_keep_the_first():
 
     assert _first_summary("Ended politely.The team has 50.") == "Ended politely."
     assert _first_summary("One. Two.") == "One. Two."
+
+
+def test_ai_model_reaches_sidecar_and_rep(monkeypatch):
+    import config
+    from sidecar_alerts.rep import SalesRep
+
+    monkeypatch.setattr(config, "AI_MODEL", "gpt-6-luna")
+    assert CompetitorSidecar(public_url="https://x.example.com").sidecar_config()["model"] == "gpt-6-luna"
+    doc = json.loads(SalesRep()._render_swml())
+    ai = next(v["ai"] for v in doc["sections"]["main"] if "ai" in v)
+    assert ai["params"]["ai_model"] == "gpt-6-luna"
+
+
+def test_no_model_key_when_unset(monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "AI_MODEL", "")
+    assert "model" not in CompetitorSidecar(public_url="https://x.example.com").sidecar_config()

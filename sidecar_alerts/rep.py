@@ -9,6 +9,8 @@ the alerts; it is only there to hold up its end of the conversation.
 
 from signalwire import AgentBase
 
+import config
+
 
 class SalesRep(AgentBase):
     def __init__(self, **kwargs):
@@ -31,4 +33,7 @@ class SalesRep(AgentBase):
                 "If they say goodbye, thank them and end politely.",
             ],
         )
-        self.set_params({"end_of_speech_timeout": 700})
+        params = {"end_of_speech_timeout": 700}
+        if config.AI_MODEL:
+            params["ai_model"] = config.AI_MODEL
+        self.set_params(params)

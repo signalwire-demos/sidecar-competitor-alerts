@@ -104,6 +104,7 @@ class CompetitorSidecar(SWMLService):
                 "Do not call it for any other company."
             ),
             "lang": "en-US",
+            **({"model": config.AI_MODEL} if config.AI_MODEL else {}),
             # Hear both sides, but treat the remote party as the customer.
             # Listening to only one leg is the fastest way to get half a
             # conversation and wonder why nothing fires.

@@ -23,6 +23,9 @@ TO_NUMBER = os.environ.get("TO_NUMBER", "").strip()
 # The number visitors dial, shown on the landing page. Display only: the
 # number's call handler is configured in the space, not here.
 DEMO_NUMBER = os.environ.get("DEMO_NUMBER", "").strip()
+# The model both AIs run on: the sidecar listener (ai_sidecar "model") and
+# Sam (the ai verb's params.ai_model). Unset uses the platform default.
+AI_MODEL = os.environ.get("AI_MODEL", "").strip()
 
 CUSTOMER_LEGS = tuple(
     leg.strip() for leg in os.environ.get("CUSTOMER_LEGS", "a").split(",") if leg.strip()
