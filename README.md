@@ -90,6 +90,9 @@ and the live `ai_sidecar` verb this service emits.
 | Variable | Required | What it is |
 |---|---|---|
 | `PUBLIC_URL` | yes | Public base URL. The verb advertises `{PUBLIC_URL}/sidecar/events` and `/sidecar/swaig`, so it has to be reachable by the platform |
+| `TO_NUMBER` | for a call | Where an inbound call is bridged. The sidecar listens to both legs. Unset, the call is answered and hung up |
+| `FROM_NUMBER` | for a call | Caller ID on the bridged leg; a number in your space |
+| `SWML_BASIC_AUTH_USER` / `SWML_BASIC_AUTH_PASSWORD` | yes, deployed | Protects `/sidecar/*`. The verb embeds them in its webhook URLs so the platform can authenticate; unset, the SDK invents a password per process |
 | `ALERT_WEBHOOK_URL` | no | Where alerts are forwarded. Omit to log only |
 | `COMPETITORS_FILE` | no | Defaults to `competitors.txt` |
 | `CUSTOMER_LEGS` | no | Defaults to `a` |
@@ -150,6 +153,13 @@ speech model tends to mangle.
 `direction` is set to both legs and `customer_role` names the remote party.
 Listening to one leg is the fastest way to get half a conversation and wonder
 why nothing fires.
+
+## Test it from a phone
+
+1. Point a number's inbound call handler at `https://USER:PASS@your-host/sidecar/`.
+2. Call it. You are bridged to `TO_NUMBER`; the sidecar hears both legs.
+3. As the caller, name a competitor: "we run Acme Cloud for the support desk".
+4. Watch `GET /alerts` and `GET /timeline`.
 
 ## Two paths to the same alert
 

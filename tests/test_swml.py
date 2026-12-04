@@ -239,3 +239,46 @@ def test_landing_page_is_on_brand(client):
     assert_typography(body)
     assert_themes(body)
     assert_headings_are_neutral(body)
+
+
+# ── the bridge and the webhook credentials ───────────────────────────
+
+def _main(service):
+    import json
+
+    return json.loads(service.render_document())["sections"]["main"]
+
+
+def test_document_webhooks_carry_basic_auth(service):
+    user, password = service.get_basic_auth_credentials()
+    verb = next(v["ai_sidecar"] for v in _main(service) if "ai_sidecar" in v)
+    assert verb["url"].startswith(f"https://{user}:")
+    assert password in verb["url"]
+    assert password in verb["SWAIG"]["defaults"]["web_hook_url"]
+
+
+def test_public_config_has_no_credentials(service, sidecar):
+    _, password = service.get_basic_auth_credentials()
+    assert password not in sidecar["url"]
+    assert password not in sidecar["SWAIG"]["defaults"]["web_hook_url"]
+
+
+def test_bridges_to_to_number_after_the_sidecar_attaches(monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "TO_NUMBER", "+15555550199")
+    monkeypatch.setattr(config, "FROM_NUMBER", "+15555550100")
+    main = _main(CompetitorSidecar(public_url="https://demo.example.com"))
+    names = [next(iter(v)) for v in main]
+    assert names.index("ai_sidecar") < names.index("connect") < names.index("hangup")
+    connect = main[names.index("connect")]["connect"]
+    assert connect["to"] == "+15555550199"
+    assert connect["from"] == "+15555550100"
+
+
+def test_no_bridge_without_to_number(monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "TO_NUMBER", "")
+    names = [next(iter(v)) for v in _main(CompetitorSidecar(public_url="https://demo.example.com"))]
+    assert "connect" not in names

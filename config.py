@@ -14,6 +14,13 @@ PORT = int(os.environ.get("PORT", "8080"))
 
 COMPETITORS_FILE = Path(os.environ.get("COMPETITORS_FILE", ROOT / "competitors.txt"))
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL") or None
+# The sidecar only listens. The call itself is a bridge: whoever dials the
+# number is connected to TO_NUMBER, from FROM_NUMBER, and the sidecar hears
+# both legs. Leave TO_NUMBER unset and the call is answered and hung up, which
+# is only useful for checking that the platform can fetch the document.
+FROM_NUMBER = os.environ.get("FROM_NUMBER", "").strip()
+TO_NUMBER = os.environ.get("TO_NUMBER", "").strip()
+
 CUSTOMER_LEGS = tuple(
     leg.strip() for leg in os.environ.get("CUSTOMER_LEGS", "a").split(",") if leg.strip()
 )

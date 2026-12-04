@@ -17,6 +17,7 @@ Run:
 
 import logging
 import os
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -56,11 +57,37 @@ class CompetitorSidecar(SWMLService):
 
     def _build_document(self):
         self.add_verb("answer", {})
-        self.add_verb_to_section("main", "ai_sidecar", self.sidecar_config())
+        self.add_verb_to_section("main", "ai_sidecar", self.sidecar_config(with_auth=True))
+        # ai_sidecar attaches and returns; it does not hold the call. Without a
+        # second party there is no conversation to hear, and the hangup below
+        # ends the call (and the sidecar with it) at once.
+        if config.TO_NUMBER:
+            connect = {"to": config.TO_NUMBER, "answer_on_bridge": True}
+            if config.FROM_NUMBER:
+                connect["from"] = config.FROM_NUMBER
+            self.add_verb("connect", connect)
         self.add_verb("hangup", {})
 
-    def sidecar_config(self) -> dict:
-        """The ai_sidecar verb. Kept separate so tests can assert on it."""
+    def _webhook_base(self, with_auth: bool) -> str:
+        """PUBLIC_URL, with the basic-auth pair embedded when asked.
+
+        The platform calls /sidecar/events and /sidecar/swaig, and both sit
+        behind the service's basic auth. The only way to hand it credentials is
+        in the URL. Public views (/config, the landing page) get the bare URL.
+        """
+        if not with_auth:
+            return self.public_url
+        user, password = self.get_basic_auth_credentials()
+        scheme, sep, rest = self.public_url.partition("://")
+        return f"{scheme}{sep}{quote(user, safe='')}:{quote(password, safe='')}@{rest}"
+
+    def sidecar_config(self, with_auth: bool = False) -> dict:
+        """The ai_sidecar verb. Kept separate so tests can assert on it.
+
+        with_auth=False (the default) is the public view, with no credentials
+        in the URLs. The document the platform fetches uses with_auth=True.
+        """
+        base = self._webhook_base(with_auth)
         names = ", ".join(self.competitors)
         return {
             "prompt": (
@@ -78,9 +105,9 @@ class CompetitorSidecar(SWMLService):
             # Recognition hints. Competitor names are exactly the words a
             # general model is most likely to mangle.
             "hints": list(self.competitors),
-            "url": f"{self.public_url}/sidecar/events",
+            "url": f"{base}/sidecar/events",
             "SWAIG": {
-                "defaults": {"web_hook_url": f"{self.public_url}/sidecar/swaig"}
+                "defaults": {"web_hook_url": f"{base}/sidecar/swaig"}
             },
         }
 
